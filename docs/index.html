@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Watch tulips and daffodils open one by one in a procedural bouquet.">
+  <meta name="description" content="Watch pink tulips, daffodils, or daisies bloom in separate procedural bouquets.">
   <title>Flower — Interactive bouquet</title>
   <link rel="stylesheet" href="./flower.css?v=spring">
-  <script defer src="./tulips.js?v=spring"></script>
-  <script defer src="./bouquet.js?v=spring"></script>
+  <script defer src="./tulips.js?v=bouquets"></script>
+  <script defer src="./bouquet.js?v=bouquets"></script>
   <script defer src="./export.js?v=tulips"></script>
 </head>
 <body>
@@ -19,11 +19,11 @@
     <section class="studio" aria-labelledby="title">
       <p class="eyebrow">Interactive bouquet</p>
       <h1 id="title">Flower</h1>
-      <p class="intro">Watch pink, red, yellow, and white tulips open one by one among golden daffodils.</p>
+      <p class="intro">Pick a bouquet and watch it bloom one flower at a time.</p>
       <form id="controls">
         <div class="control species">
           <label for="species">Bouquet</label>
-          <select id="species"><option value="tulips">Tulips &amp; daffodils</option><option value="daisies">Daisies</option></select>
+          <select id="species"><option value="tulips">Tulips</option><option value="daffodils">Daffodils</option><option value="daisies">Daisies</option></select>
         </div>
         <div class="control seed">
           <label for="seed">Seed</label>
@@ -58,7 +58,7 @@
       </div>
     </section>
     <figure class="stage" id="stage">
-      <canvas id="art" aria-label="Animated bouquet of tulips and daffodils tied with a gold ribbon" role="img"></canvas>
+      <canvas id="art" aria-label="Animated bouquet of tulips tied with a gold ribbon" role="img"></canvas>
       <button class="fullscreen-control" id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
       <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower tulip bouquet"></noscript>
       <figcaption>

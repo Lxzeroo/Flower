@@ -30,7 +30,7 @@ function seededRandom(seed) {
 }
 
 function makeBouquet(seed, species = "daisies") {
-  if (species === "tulips") return makeTulips(seed);
+  if (species !== "daisies") return makeReelBouquet(seed, species);
   const random = seededRandom(seed);
   const flowers = FLOWERS.map(([x, y, radius, depth], index) => {
     const count = 13 + Math.floor(random() * 4);
@@ -322,8 +322,8 @@ function paint(seconds) {
 }
 
 function renderFrame(ctx, seconds, scene, {wind, overlay, colours}, cache) {
-  if (scene.tulips) {
-    renderTulips(ctx, seconds, scene, colours, wind, overlay, cache);
+  if (scene.species) {
+    renderReelBouquet(ctx, seconds, scene, colours, wind, overlay, cache);
     return;
   }
   const phase = (seconds % DURATION) / DURATION;
@@ -335,8 +335,8 @@ function renderFrame(ctx, seconds, scene, {wind, overlay, colours}, cache) {
   const sprites = textures(warmth, detail, colours, cache);
   const halo = ctx.createRadialGradient(width * .51, height * .38, 0, width * .51, height * .44, Math.max(width, height) * .61);
   halo.addColorStop(0, colour(blend([51, 16, 34], [64, 23, 25], warmth)));
-  halo.addColorStop(.61, "#1c0d17");
-  halo.addColorStop(1, "#10080e");
+  halo.addColorStop(.61, "#0b0508");
+  halo.addColorStop(1, "#000");
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, width, height);
   driftingPetals(ctx, scene, width, height, phase, wind, sprites);
@@ -411,8 +411,7 @@ function refreshSeed() {
   if (seed.validity.valid) currentSeed = seed.valueAsNumber;
   const species = byId("species").value;
   scene = makeBouquet(currentSeed, species);
-  const flowers = species === "tulips" ? "tulips and daffodils" : "daisies";
-  art.setAttribute("aria-label", `Animated bouquet of ${flowers} tied with a gold ribbon`);
+  art.setAttribute("aria-label", `Animated bouquet of ${species} tied with a gold ribbon`);
   dirty = true;
 }
 

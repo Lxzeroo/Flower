@@ -10,6 +10,7 @@ const FLOWERS = [
 ];
 const byId = id => document.getElementById(id);
 const art = byId("art");
+const stage = byId("stage");
 const ctx = art.getContext("2d", {alpha: false});
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -82,20 +83,20 @@ function colour(rgbValue, light = 1) {
 
 let paletteKey;
 let petalSprites;
-function textures(warmth) {
+function textures(warmth, detail) {
   const values = ["base", "mid", "tip"].map(id => byId(id).value);
   const bin = Math.round(warmth * 24);
-  const key = values.join() + bin;
+  const key = `${values.join()}:${bin}:${detail}`;
   if (paletteKey === key) return petalSprites;
   paletteKey = key;
   const coral = [[180, 18, 34], [255, 68, 72], [255, 165, 135]];
   const tones = values.map((hex, i) => blend(rgb(hex), coral[i], bin * .62 / 24));
   const sharp = [.74, .91, 1.08].map(light => {
     const sprite = document.createElement("canvas");
-    sprite.width = 172;
-    sprite.height = 84;
+    sprite.width = 172 * detail;
+    sprite.height = 84 * detail;
     const paint = sprite.getContext("2d");
-    paint.scale(1.6, 1.6);
+    paint.scale(1.6 * detail, 1.6 * detail);
     const ramp = paint.createLinearGradient(7, 38, 96, 16);
     ramp.addColorStop(0, colour(tones[0], light * .49));
     ramp.addColorStop(.38, colour(tones[0], light));
@@ -136,7 +137,7 @@ function textures(warmth) {
     blurred.width = sprite.width;
     blurred.height = sprite.height;
     const paint = blurred.getContext("2d");
-    paint.filter = "blur(1.8px)";
+    paint.filter = `blur(${1.8 * detail}px)`;
     paint.drawImage(sprite, 0, 0);
     return blurred;
   });
@@ -185,13 +186,14 @@ function leaf(x, y, length, width, rotation, light) {
   ctx.restore();
 }
 
-function disk(florets, soft) {
+function disk(florets, soft, detail) {
   const sprite = document.createElement("canvas");
   const r = 48;
-  sprite.width = sprite.height = r * 2 + 4;
+  sprite.width = sprite.height = (r * 2 + 4) * detail;
   const draw = sprite.getContext("2d");
+  draw.scale(detail, detail);
   draw.translate(r + 2, r + 2);
-  if (soft) draw.filter = "blur(1.1px)";
+  if (soft) draw.filter = `blur(${1.1 * detail}px)`;
   const dome = draw.createRadialGradient(-r * .30, -r * .34, 0, 0, 0, r);
   dome.addColorStop(0, "#d68d36");
   dome.addColorStop(.60, "#d88e2c");
@@ -215,7 +217,7 @@ function disk(florets, soft) {
   return sprite;
 }
 
-function bloom(flower, x, y, opening, bud, phase, sprites, wind) {
+function bloom(flower, x, y, opening, bud, phase, sprites, wind, detail) {
   if (bud <= .01) return;
   const r = flower.radius;
   ctx.save();
@@ -246,9 +248,11 @@ function bloom(flower, x, y, opening, bud, phase, sprites, wind) {
       ctx.drawImage(petals[tone], -length * .08, -length * .26, length, length * .48 * petal.width);
       ctx.restore();
     }
-    flower.disk ??= disk(flower.florets, rear);
+    if (flower.disk?.detail !== detail) {
+      flower.disk = {detail, sprite: disk(flower.florets, rear, detail)};
+    }
     const size = r * lerp(.126, .254, opening);
-    ctx.drawImage(flower.disk, -size, -size, size * 2, size * 2);
+    ctx.drawImage(flower.disk.sprite, -size, -size, size * 2, size * 2);
   }
   ctx.restore();
 }
@@ -308,9 +312,11 @@ function paint(seconds) {
   const phase = (seconds % DURATION) / DURATION;
   const warmth = smoothstep(.45, .61, phase) * (1 - smoothstep(.69, .83, phase));
   const clock = Math.min(phase, .837) * (1 - smoothstep(.837, 1, phase));
-  const sprites = textures(warmth);
   const wind = Number(byId("wind").value);
   const [width, height] = [art.width, art.height];
+  const scale = Math.min(height / 785, width / 580);
+  const detail = Math.max(1, Math.ceil(scale));
+  const sprites = textures(warmth, detail);
   const halo = ctx.createRadialGradient(width * .51, height * .38, 0, width * .51, height * .44, Math.max(width, height) * .61);
   halo.addColorStop(0, colour(blend([51, 16, 34], [64, 23, 25], warmth)));
   halo.addColorStop(.61, "#1c0d17");
@@ -318,7 +324,6 @@ function paint(seconds) {
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, width, height);
   driftingPetals(scene, width, height, phase, wind, sprites);
-  const scale = Math.min(height / 785, width / 580);
   ctx.save();
   ctx.translate((width - 540 * scale) / 2, (height - 811 * scale) / 2 - 83 * scale);
   ctx.scale(scale, scale);
@@ -345,7 +350,7 @@ function paint(seconds) {
     const opening = smoothstep(.24, .44, clock - flower.delay) * flower.maxBloom;
     heads.push([flower, ...cubic(top, growTop), opening, bud]);
   }
-  for (const head of heads) bloom(...head, phase, sprites, wind);
+  for (const head of heads) bloom(...head, phase, sprites, wind, detail);
   bow(smoothstep(.10, .24, clock));
   if (byId("overlay").checked) drawCode(seconds, clock);
   ctx.restore();
@@ -377,6 +382,7 @@ function drawCode(seconds, clock) {
 const controls = byId("controls");
 const seed = byId("seed");
 const play = byId("play");
+const fullscreen = byId("fullscreen");
 const timeline = byId("time");
 let scene = makeBouquet(seed.valueAsNumber);
 let seconds = timeline.valueAsNumber;
@@ -417,13 +423,57 @@ timeline.addEventListener("input", () => {
   updatePlayback();
   dirty = true;
 });
-new ResizeObserver(() => {
-  const ratio = Math.min(devicePixelRatio, 1.6);
+function resizeCanvas() {
+  const ratio = window.devicePixelRatio || 1;
   const rect = art.getBoundingClientRect();
-  art.width = Math.max(1, Math.round(rect.width * ratio));
-  art.height = Math.max(1, Math.round(rect.height * ratio));
+  const width = Math.max(1, Math.round(rect.width * ratio));
+  const height = Math.max(1, Math.round(rect.height * ratio));
+  if (art.width === width && art.height === height) return;
+  art.width = width;
+  art.height = height;
   dirty = true;
-}).observe(art);
+}
+
+new ResizeObserver(resizeCanvas).observe(art);
+window.addEventListener("resize", resizeCanvas);
+
+let expanded = false;
+function updateFullscreen() {
+  const active = document.fullscreenElement === stage || expanded;
+  stage.classList.toggle("is-fullscreen", active);
+  stage.classList.toggle("is-expanded", expanded);
+  document.body.classList.toggle("preview-expanded", expanded);
+  document.querySelector(".masthead").inert = expanded;
+  document.querySelector(".studio").inert = expanded;
+  fullscreen.textContent = active ? "Exit fullscreen" : "Fullscreen";
+  fullscreen.setAttribute("aria-pressed", String(active));
+  resizeCanvas();
+}
+
+fullscreen.addEventListener("click", async () => {
+  if (expanded) {
+    expanded = false;
+  } else if (document.fullscreenElement === stage) {
+    await document.exitFullscreen();
+  } else if (document.fullscreenEnabled && stage.requestFullscreen) {
+    try {
+      await stage.requestFullscreen();
+    } catch {
+      expanded = true;
+    }
+  } else {
+    expanded = true;
+  }
+  updateFullscreen();
+});
+
+document.addEventListener("fullscreenchange", updateFullscreen);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !expanded) return;
+  expanded = false;
+  updateFullscreen();
+  fullscreen.focus();
+});
 
 function frame(now) {
   if (playing && previous !== undefined) seconds = (seconds + Math.min((now - previous) / 1000, .05)) % DURATION;

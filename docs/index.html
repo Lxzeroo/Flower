@@ -44,7 +44,7 @@
         </div>
       </form>
     </section>
-    <figure class="stage">
+    <figure class="stage" id="stage">
       <canvas id="art" aria-label="Animated pink daisies tied with a gold bow, with petals drifting behind them" role="img"></canvas>
       <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower bouquet"></noscript>
       <figcaption>
@@ -52,6 +52,7 @@
         <label class="sr-only" for="time">Animation time</label>
         <input id="time" type="range" min="0" max="14" step="0.01" value="6.65">
         <output id="timeValue" for="time">6.7 / 14s</output>
+        <button id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
       </figcaption>
     </figure>
   </main>

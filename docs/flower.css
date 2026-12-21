@@ -59,6 +59,14 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 1rem; he
 .options { margin-top: .85rem; font-size: .84rem; }
 .toggle { display: flex; gap: .5rem; align-items: center; }
 .reset { border-color: transparent; text-decoration: underline; text-underline-offset: .2em; }
+.export { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: 1rem; }
+.export button:first-child { background: var(--accent); border-color: var(--accent); color: white; }
+.export button:first-child:hover { background: #882044; }
+.export button:disabled { cursor: wait; opacity: .67; }
+#export-format, #export-status, #export-file { font-size: .82rem; }
+#export-format, #export-status { color: #654e59; }
+#export-status { width: 100%; margin: 0; }
+#export-file { color: var(--accent); text-underline-offset: .2em; }
 
 .stage {
   position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto;
@@ -66,12 +74,23 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 1rem; he
 }
 #art { display: block; width: 100%; height: 100%; min-height: 0; }
 figcaption {
-  display: grid; align-items: center; grid-template-columns: 4.4rem minmax(0, 1fr) auto auto;
+  display: grid; align-items: center; grid-template-columns: 4.4rem minmax(0, 1fr) auto;
   gap: 1rem; padding: 0 clamp(.8rem, 3vw, 2.2rem) 1.15rem;
 }
 figcaption button { border-color: #503240; white-space: nowrap; }
 figcaption input[type="range"] { margin: 0; accent-color: #eb8bb0; }
 figcaption output { text-align: right; color: #d5aebf; white-space: nowrap; }
+.fullscreen-control {
+  position: absolute;
+  z-index: 1;
+  top: max(.85rem, env(safe-area-inset-top));
+  right: max(.85rem, env(safe-area-inset-right));
+  background: #1c1019;
+  border-color: #624456;
+  color: #f7e6ee;
+  font-size: .84rem;
+}
+.fullscreen-control:hover { background: #412439; }
 .fallback { position: absolute; width: auto; height: 85%; top: 0; left: 50%; transform: translateX(-50%); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -85,18 +104,16 @@ figcaption output { text-align: right; color: #d5aebf; white-space: nowrap; }
   figcaption { gap: .55rem; font-size: .83rem; }
 }
 
-.stage.is-fullscreen {
+.stage.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
   min-height: 0;
 }
-.stage.is-fullscreen figcaption {
+.stage.is-expanded figcaption {
   padding-bottom: max(1.15rem, env(safe-area-inset-bottom));
-}
-.stage.is-expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
 }
 body.preview-expanded { overflow: hidden; }

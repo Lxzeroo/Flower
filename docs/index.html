@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Grow a procedural bouquet of daisies and change its seed, colours and wind in real time.">
   <title>Flower — Interactive bouquet</title>
-  <link rel="stylesheet" href="./flower.css">
-  <script defer src="./bouquet.js"></script>
+  <link rel="stylesheet" href="./flower.css?v=mp4">
+  <script defer src="./bouquet.js?v=mp4"></script>
+  <script defer src="./export.js"></script>
 </head>
 <body>
   <header class="masthead">
@@ -43,16 +44,23 @@
           <button class="reset" type="reset">Reset</button>
         </div>
       </form>
+      <div class="export">
+        <button id="download" type="button" aria-describedby="export-format">Download MP4</button>
+        <button id="cancel-export" type="button" hidden>Cancel</button>
+        <span id="export-format">1080 × 1920 · 60 fps</span>
+        <p id="export-status" role="status" hidden></p>
+        <a id="export-file" hidden>Save MP4</a>
+      </div>
     </section>
     <figure class="stage" id="stage">
       <canvas id="art" aria-label="Animated pink daisies tied with a gold bow, with petals drifting behind them" role="img"></canvas>
+      <button class="fullscreen-control" id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
       <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower bouquet"></noscript>
       <figcaption>
         <button id="play" type="button">Pause</button>
         <label class="sr-only" for="time">Animation time</label>
         <input id="time" type="range" min="0" max="14" step="0.01" value="6.65">
         <output id="timeValue" for="time">6.7 / 14s</output>
-        <button id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
       </figcaption>
     </figure>
   </main>

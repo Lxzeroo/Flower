@@ -81,14 +81,10 @@ function colour(rgbValue, light = 1) {
   return `rgb(${rgbValue.map(channel => Math.min(255, Math.round(channel * light))).join(",")})`;
 }
 
-let paletteKey;
-let petalSprites;
-function textures(warmth, detail) {
-  const values = ["base", "mid", "tip"].map(id => byId(id).value);
+function textures(warmth, detail, values, cache) {
   const bin = Math.round(warmth * 24);
   const key = `${values.join()}:${bin}:${detail}`;
-  if (paletteKey === key) return petalSprites;
-  paletteKey = key;
+  if (cache.key === key) return cache.sprites;
   const coral = [[180, 18, 34], [255, 68, 72], [255, 165, 135]];
   const tones = values.map((hex, i) => blend(rgb(hex), coral[i], bin * .62 / 24));
   const sharp = [.74, .91, 1.08].map(light => {
@@ -141,8 +137,9 @@ function textures(warmth, detail) {
     paint.drawImage(sprite, 0, 0);
     return blurred;
   });
-  petalSprites = {sharp, soft};
-  return petalSprites;
+  cache.key = key;
+  cache.sprites = {sharp, soft};
+  return cache.sprites;
 }
 
 function cubic(points, t) {
@@ -151,7 +148,7 @@ function cubic(points, t) {
   return [0, 1].map(axis => points.reduce((sum, point, i) => sum + point[axis] * weights[i], 0));
 }
 
-function strokeCurve(points, growth, light, width) {
+function strokeCurve(ctx, points, growth, light, width) {
   if (growth <= 0) return;
   ctx.lineCap = "round";
   ctx.lineWidth = width;
@@ -162,7 +159,7 @@ function strokeCurve(points, growth, light, width) {
   ctx.stroke();
 }
 
-function leaf(x, y, length, width, rotation, light) {
+function leaf(ctx, x, y, length, width, rotation, light) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rotation);
@@ -217,7 +214,7 @@ function disk(florets, soft, detail) {
   return sprite;
 }
 
-function bloom(flower, x, y, opening, bud, phase, sprites, wind, detail) {
+function bloom(ctx, flower, x, y, opening, bud, phase, sprites, wind, detail) {
   if (bud <= .01) return;
   const r = flower.radius;
   ctx.save();
@@ -227,7 +224,7 @@ function bloom(flower, x, y, opening, bud, phase, sprites, wind, detail) {
   const rear = flower.depth < .4;
   const petals = rear ? sprites.soft : sprites.sharp;
   for (let i = -2; i <= 2; i += 1) {
-    leaf(0, r * .09, r * (.33 + opening * .11), .16, -Math.PI / 2 + i * .51, .81);
+    leaf(ctx, 0, r * .09, r * (.33 + opening * .11), .16, -Math.PI / 2 + i * .51, .81);
   }
   if (opening < .22) {
     ctx.fillStyle = "#84234e";
@@ -257,7 +254,7 @@ function bloom(flower, x, y, opening, bud, phase, sprites, wind, detail) {
   ctx.restore();
 }
 
-function bow(amount) {
+function bow(ctx, amount) {
   if (amount <= 0) return;
   ctx.save();
   ctx.translate(270, 715);
@@ -289,7 +286,7 @@ function bow(amount) {
   ctx.restore();
 }
 
-function driftingPetals(scene, width, height, phase, wind, sprites) {
+function driftingPetals(ctx, scene, width, height, phase, wind, sprites) {
   for (const petal of scene.drifts) {
     const elapsed = (petal.y + phase * petal.turn) % 1;
     const angle = TAU * phase * petal.turn + petal.phase;
@@ -308,22 +305,35 @@ function driftingPetals(scene, width, height, phase, wind, sprites) {
   }
 }
 
+function previewSettings() {
+  return {
+    seed: seed.validity.valid ? seed.valueAsNumber : currentSeed,
+    colours: ["base", "mid", "tip"].map(id => byId(id).value),
+    wind: byId("wind").valueAsNumber,
+    overlay: byId("overlay").checked,
+  };
+}
+
+const previewTextures = {};
 function paint(seconds) {
+  renderFrame(ctx, seconds, scene, previewSettings(), previewTextures);
+}
+
+function renderFrame(ctx, seconds, scene, {wind, overlay, colours}, cache) {
   const phase = (seconds % DURATION) / DURATION;
   const warmth = smoothstep(.45, .61, phase) * (1 - smoothstep(.69, .83, phase));
   const clock = Math.min(phase, .837) * (1 - smoothstep(.837, 1, phase));
-  const wind = Number(byId("wind").value);
-  const [width, height] = [art.width, art.height];
+  const {width, height} = ctx.canvas;
   const scale = Math.min(height / 785, width / 580);
   const detail = Math.max(1, Math.ceil(scale));
-  const sprites = textures(warmth, detail);
+  const sprites = textures(warmth, detail, colours, cache);
   const halo = ctx.createRadialGradient(width * .51, height * .38, 0, width * .51, height * .44, Math.max(width, height) * .61);
   halo.addColorStop(0, colour(blend([51, 16, 34], [64, 23, 25], warmth)));
   halo.addColorStop(.61, "#1c0d17");
   halo.addColorStop(1, "#10080e");
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, width, height);
-  driftingPetals(scene, width, height, phase, wind, sprites);
+  driftingPetals(ctx, scene, width, height, phase, wind, sprites);
   ctx.save();
   ctx.translate((width - 540 * scale) / 2, (height - 811 * scale) / 2 - 83 * scale);
   ctx.scale(scale, scale);
@@ -338,25 +348,25 @@ function paint(seconds) {
     const top = [[270, 715], [270 - flower.bend, 580], [x + flower.bend, y + 121], [x, y]];
     const growTop = Math.max(0, (growth - .23) / .77);
     const light = lerp(.55, 1, flower.depth);
-    strokeCurve(bottom, Math.min(1, growth / .23), light, 2.9 * light);
-    strokeCurve(top, growTop, light, 2.1 * light);
+    strokeCurve(ctx, bottom, Math.min(1, growth / .23), light, 2.9 * light);
+    strokeCurve(ctx, top, growTop, light, 2.1 * light);
     for (const item of flower.leaves) {
       const leafGrowth = smoothstep(item.at, item.at + .21, growTop);
       if (leafGrowth < .015) continue;
       const angle = item.side < 0 ? -2.43 : -.66;
-      leaf(...cubic(top, item.at), item.size * leafGrowth, item.width, angle + .08 * wind * gust, light);
+      leaf(ctx, ...cubic(top, item.at), item.size * leafGrowth, item.width, angle + .08 * wind * gust, light);
     }
     const bud = smoothstep(.16, .34, clock - flower.delay) * smoothstep(.84, 1, growth);
     const opening = smoothstep(.24, .44, clock - flower.delay) * flower.maxBloom;
     heads.push([flower, ...cubic(top, growTop), opening, bud]);
   }
-  for (const head of heads) bloom(...head, phase, sprites, wind, detail);
-  bow(smoothstep(.10, .24, clock));
-  if (byId("overlay").checked) drawCode(seconds, clock);
+  for (const head of heads) bloom(ctx, ...head, phase, sprites, wind, detail);
+  bow(ctx, smoothstep(.10, .24, clock));
+  if (overlay) drawCode(ctx, seconds, clock);
   ctx.restore();
 }
 
-function drawCode(seconds, clock) {
+function drawCode(ctx, seconds, clock) {
   const lines = [
     "const u = (value - start) / (end - start);",
     "return u * u * (3 - 2 * u);",
@@ -384,14 +394,18 @@ const seed = byId("seed");
 const play = byId("play");
 const fullscreen = byId("fullscreen");
 const timeline = byId("time");
-let scene = makeBouquet(seed.valueAsNumber);
+let currentSeed = seed.valueAsNumber;
+let scene = makeBouquet(currentSeed);
 let seconds = timeline.valueAsNumber;
 let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 let previous;
 let dirty = true;
 
 function refreshSeed() {
-  if (seed.validity.valid) scene = makeBouquet(seed.valueAsNumber);
+  if (seed.validity.valid) {
+    currentSeed = seed.valueAsNumber;
+    scene = makeBouquet(currentSeed);
+  }
   dirty = true;
 }
 
@@ -438,9 +452,11 @@ new ResizeObserver(resizeCanvas).observe(art);
 window.addEventListener("resize", resizeCanvas);
 
 let expanded = false;
-function updateFullscreen() {
-  const active = document.fullscreenElement === stage || expanded;
-  stage.classList.toggle("is-fullscreen", active);
+let wasNativeFullscreen = false;
+const nativeFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+
+function setExpanded(active) {
+  expanded = active;
   stage.classList.toggle("is-expanded", expanded);
   document.body.classList.toggle("preview-expanded", expanded);
   document.querySelector(".masthead").inert = expanded;
@@ -452,26 +468,35 @@ function updateFullscreen() {
 
 fullscreen.addEventListener("click", async () => {
   if (expanded) {
-    expanded = false;
-  } else if (document.fullscreenElement === stage) {
-    await document.exitFullscreen();
-  } else if (document.fullscreenEnabled && stage.requestFullscreen) {
-    try {
-      await stage.requestFullscreen();
-    } catch {
-      expanded = true;
+    if (nativeFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      await exit?.call(document);
     }
+    setExpanded(false);
   } else {
-    expanded = true;
+    setExpanded(true);
+    const root = document.documentElement;
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    try {
+      await request?.call(root);
+    } catch {
+      // Browser extensions and embedded previews can restrict native fullscreen.
+      // The fixed stage already fills the available viewport in that case.
+    }
   }
-  updateFullscreen();
 });
 
-document.addEventListener("fullscreenchange", updateFullscreen);
+function syncNativeFullscreen() {
+  const native = Boolean(nativeFullscreen());
+  if (wasNativeFullscreen && !native) setExpanded(false);
+  wasNativeFullscreen = native;
+}
+
+document.addEventListener("fullscreenchange", syncNativeFullscreen);
+document.addEventListener("webkitfullscreenchange", syncNativeFullscreen);
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !expanded) return;
-  expanded = false;
-  updateFullscreen();
+  if (event.key !== "Escape" || !expanded || nativeFullscreen()) return;
+  setExpanded(false);
   fullscreen.focus();
 });
 

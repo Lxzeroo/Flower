@@ -1,119 +1,242 @@
 "use strict";
 
 const TULIP_POSITIONS = [
-  [201, 180], [253, 154], [303, 166], [355, 188],
-  [149, 224], [193, 232], [248, 211], [307, 217], [384, 227],
-  [127, 281], [170, 268], [231, 267], [280, 254], [338, 265], [408, 280],
-  [146, 328], [205, 316], [258, 314], [312, 313], [371, 322], [401, 338],
-  [181, 371], [236, 367], [295, 362], [345, 372],
+  [173, 174], [226, 147], [276, 150], [320, 154], [368, 174],
+  [125, 214], [171, 219], [215, 204], [262, 199], [311, 207], [357, 213], [407, 216],
+  [95, 262], [144, 260], [191, 253], [238, 252], [285, 247], [333, 250], [381, 255], [434, 262],
+  [84, 311], [128, 315], [175, 302], [222, 301], [274, 294], [324, 302], [370, 300], [417, 304], [457, 314],
+  [108, 356], [152, 351], [198, 348], [247, 350], [298, 346], [348, 348], [395, 351], [436, 359],
+  [168, 397], [215, 401], [266, 394], [310, 400], [359, 393], [400, 389],
 ];
+const DAFFODIL_POSITIONS = new Set([2, 5, 10, 14, 19, 24, 29, 34, 39]);
 const TULIP_KNOT = [270, 526];
+const PALETTES = [
+  [[117, 24, 63], [237, 87, 142], [255, 205, 222]],
+  [[89, 10, 23], [203, 30, 50], [255, 88, 77]],
+  [[141, 82, 17], [249, 178, 30], [255, 236, 153]],
+  [[127, 128, 111], [235, 229, 212], [255, 252, 235]],
+];
+const BASE_SWATCHES = ["#8c003e", "#f02376", "#ff91c4"];
+const FIRST_OPEN = 2.40;
+const OPEN_SPACING = .166;
+const OPEN_DURATION = .155;
 
 function makeTulips(seed) {
   const random = seededRandom(seed);
-  const tulips = TULIP_POSITIONS.map(([x, y], index) => {
-    const depth = lerp(.52, 1, index / (TULIP_POSITIONS.length - 1));
+  const flowers = TULIP_POSITIONS.map(([x, y], index) => {
+    const depth = lerp(.58, 1, index / (TULIP_POSITIONS.length - 1));
+    const daffodil = DAFFODIL_POSITIONS.has(index);
     return {
-      x: x + lerp(-9, 9, random()), y: y + lerp(-9, 9, random()),
-      height: lerp(49, 65, random()) * lerp(.84, 1.08, depth),
-      width: lerp(.68, .97, random()), tilt: (x - 270) * .0019 + lerp(-.34, .34, random()),
-      depth, hue: random(), shade: lerp(.86, 1.14, random()),
-      root: [270 + (index - 12) * 2.0 + lerp(-7, 7, random()), lerp(688, 711, random())],
+      daffodil, x: x + lerp(-7, 7, random()), y: y + lerp(-8, 8, random()),
+      height: lerp(44, 61, random()) * lerp(.88, 1.08, depth),
+      width: lerp(.82, 1.03, random()), tilt: (x - 270) * .002 + lerp(-.32, .32, random()),
+      view: lerp(.26, .87, random()), spin: random() * TAU, depth,
+      variety: (index + Math.floor(index / 5) + (seed & 3)) % PALETTES.length,
+      shade: lerp(.89, 1.10, random()),
+      root: [270 + (index / 42 - .5) * 71 + lerp(-4, 4, random()), lerp(688, 711, random())],
       knot: [TULIP_KNOT[0] + lerp(-5, 5, random()), TULIP_KNOT[1]],
-      bend: lerp(-28, 28, random()), phase: random() * TAU,
-      delay: lerp(0, .104, random()), bloom: lerp(.66, 1.0, random()),
-      leaf: {at: lerp(.28, .72, random()), length: lerp(61, 122, random()), twist: lerp(.7, 1.32, random())},
+      bend: lerp(-31, 31, random()), phase: random() * TAU,
+      delay: lerp(0, .067, random()), bloom: lerp(.71, 1.0, random()),
+      order: random(),
+      leaf: {at: lerp(.22, .64, random()), length: lerp(62, 121, random()), twist: lerp(.7, 1.32, random())},
     };
+  });
+  [...flowers].sort((a, b) => a.order - b.order).forEach((flower, index) => {
+    flower.startsAt = FIRST_OPEN + index * OPEN_SPACING;
   });
   const dust = Array.from({length: 41}, () => ({
     x: lerp(80, 465, random()), y: lerp(115, 565, random()),
     phase: random(), size: lerp(.45, 1.7, random()), speed: 1 + Math.floor(random() * 3),
   }));
-  return {tulips, dust};
+  return {tulips: flowers.filter(flower => !flower.daffodil),
+    daffodils: flowers.filter(flower => flower.daffodil), flowers, dust};
 }
 
-function tulipColours(hexes, heat, variation, brightness) {
-  const normal = hexes.map(rgb);
-  const warm = [[159, 29, 21], [253, 108, 58], [255, 208, 139]];
-  const cool = [[112, 20, 76], [233, 71, 134], [255, 181, 200]];
-  const tone = variation > .51 ? warm : cool;
-  return normal.map((colour, i) => blend(
-    blend(colour, tone[i], .28 * Math.abs(2 * variation - 1)), warm[i], heat * .44
-  ).map(channel => Math.min(255, channel * brightness)));
+function tulipColours(palette, changes, variation) {
+  return palette.map((tone, i) => tone.map((channel, j) => Math.max(0, Math.min(255,
+    channel * variation + changes[i][j] * .57
+  ))));
 }
 
-function tulipPetal(ctx, base, middle, tip, points, lighting, vein) {
-  const gradient = ctx.createLinearGradient(-.33, -.87, .20, -.05);
-  gradient.addColorStop(0, colour(tip, lighting));
-  gradient.addColorStop(.41, colour(middle, lighting));
-  gradient.addColorStop(1, colour(base, lighting * .73));
-  const path = new Path2D();
-  path.moveTo(0, 0);
-  points.forEach(segment => path.bezierCurveTo(...segment));
-  path.closePath();
-  ctx.fillStyle = gradient;
-  ctx.fill(path);
-  ctx.strokeStyle = colour(tip, lighting * .92);
-  ctx.lineWidth = .007;
-  ctx.stroke(path);
+function contour(ctx, points) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i];
+    const [nx, ny] = points[(i + 1) % points.length];
+    ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+  }
+  ctx.closePath();
+}
+
+const PETAL_SAMPLES = Array.from({length: 15}, (_, i) => i / 14);
+
+function tulipPetal(ctx, tones, angle, open, view, curl, length, inner) {
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const rising = Math.cos(view);
+  const foreshorten = Math.sin(view);
+  const reach = lerp(.55, 1, open) * (inner ? .91 : 1);
+  function point(u, side) {
+    const radial = .047 + .29 * Math.sin(u * Math.PI * .73)
+      + (.03 + .33 * open + curl * .046) * u ** 3;
+    const lateral = side * (.016 + .226 * Math.sin(Math.PI * u) ** .63
+      + .112 * u ** 2) * lerp(.65, 1, open);
+    const z = length * (u + .035 * Math.sin(Math.PI * u) - .27 * open * u ** 3
+      - .099 * side ** 2 * u ** 3);
+    return [(radial * cosine - lateral * sine) * reach,
+      -z * rising + (radial * sine + lateral * cosine) * foreshorten];
+  }
+  const edge = PETAL_SAMPLES.map(u => point(u, -1));
+  const rim = [-.5, 0, .5].map(side => point(1, side));
+  const other = PETAL_SAMPLES.map(u => point(u, 1)).reverse();
+  const [base, middle, tip] = tones;
+  const light = .86 + .17 * Math.cos(angle + 2.15) + (inner ? .025 : 0);
+  const silk = ctx.createLinearGradient(...point(0, 0), ...point(1, 0));
+  silk.addColorStop(0, colour(base, .72 * light));
+  silk.addColorStop(.39, colour(middle, .86 * light));
+  silk.addColorStop(.77, colour(middle, 1.16 * light));
+  silk.addColorStop(1, colour(tip, light));
+  contour(ctx, [...edge, ...rim, ...other]);
+  ctx.fillStyle = silk;
+  ctx.fill();
+  ctx.strokeStyle = colour(tip, .72 * light);
+  ctx.lineWidth = .006;
+  ctx.stroke();
   ctx.save();
-  ctx.clip(path);
-  for (let i = -2; i <= 2; i++) {
-    const shift = i * .041;
-    ctx.strokeStyle = i === 0 ? "#fff5cd52" : "#fff0be29";
-    ctx.lineWidth = i === 0 ? .011 : .006;
+  ctx.clip();
+  const fold = ctx.createLinearGradient(...point(.62, -1), ...point(.62, 1));
+  fold.addColorStop(0, "#36152d61");
+  fold.addColorStop(.26, "#ffe7ae25");
+  fold.addColorStop(.53, "#fff9ec58");
+  fold.addColorStop(.76, "#fff6e600");
+  fold.addColorStop(1, "#41162b54");
+  ctx.fillStyle = fold;
+  ctx.fillRect(-1, -1.3, 2, 2);
+  for (const vein of [-.68, -.36, -.13, .16, .44, .72]) {
     ctx.beginPath();
-    ctx.moveTo(vein * .03 + shift * .35, -.11);
-    ctx.bezierCurveTo(vein * .095 + shift, -.30, vein * .39 + shift, -.63, vein * .43 + shift * 1.4, -.93);
+    ctx.moveTo(...point(.16, vein * .54));
+    for (const u of PETAL_SAMPLES.slice(3, 14)) ctx.lineTo(...point(u, vein * (.52 + .44 * u)));
+    ctx.strokeStyle = Math.abs(vein) < .2 ? "#fff3dc30" : "#6630402f";
+    ctx.lineWidth = .006;
     ctx.stroke();
   }
   ctx.restore();
 }
 
-function tulipHead(ctx, flower, x, y, progress, openness, t, wind, tones) {
-  if (progress <= .01) return;
-  const [base, middle, tip] = tones;
-  const size = flower.height * lerp(.36, 1, progress);
-  const spread = lerp(.52, 1, openness);
+function tulipHead(ctx, flower, open, tones) {
+  const view = flower.view + .14 * open;
+  const petals = Array.from({length: 6}, (_, i) => {
+    const angle = flower.spin + i * TAU / 6 + .09 * Math.sin(flower.phase + i * 2.8);
+    return {angle, inner: i % 2 === 0, curl: Math.sin(flower.phase + i * 3.8),
+      length: 1 + .074 * Math.cos(flower.phase + i * 1.8)};
+  }).sort((a, b) => Math.sin(a.angle) - Math.sin(b.angle));
+  function paint(petal) {
+    tulipPetal(ctx, tones, petal.angle, open, view, petal.curl, petal.length, petal.inner);
+  }
+  const front = petals.findIndex(petal => Math.sin(petal.angle) >= 0);
+  petals.slice(0, front).forEach(paint);
+  if (open > .34) {
+    ctx.save();
+    ctx.globalAlpha = smoothstep(.34, .66, open);
+    for (let i = 0; i < 5; i++) {
+      const angle = flower.spin + i * TAU / 5;
+      const x = .20 * Math.cos(angle) * open;
+      const y = -.51 + .12 * Math.sin(angle);
+      ctx.strokeStyle = "#88682c";
+      ctx.lineWidth = .018;
+      ctx.beginPath();
+      ctx.moveTo(x * .3, -.29);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.fillStyle = i === 0 ? "#f7ce62" : "#442537";
+      ctx.beginPath();
+      ctx.ellipse(x, y, .038, .017, angle, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  petals.slice(front).forEach(paint);
+}
+
+function daffodilHead(ctx, flower, open) {
+  ctx.translate(0, -.42);
+  ctx.rotate(flower.spin);
+  ctx.scale(1, lerp(.61, 1, flower.view));
+  const cream = flower.variety % 2 === 0;
+  const reach = lerp(.16, .53, open);
+  for (let i = 0; i < 6; i++) {
+    ctx.save();
+    ctx.rotate(i * TAU / 6 + .06 * Math.sin(i * 2 + flower.phase));
+    const silk = ctx.createLinearGradient(0, 0, 0, -reach);
+    silk.addColorStop(0, "#9d6214");
+    silk.addColorStop(.43, cream ? "#e7d5a0" : "#eeb037");
+    silk.addColorStop(1, cream ? "#fff8dc" : "#fff0a1");
+    ctx.fillStyle = silk;
+    ctx.beginPath();
+    ctx.moveTo(0, .047);
+    ctx.bezierCurveTo(-.13, -.08, -.29 * open, -reach * .74, -.028, -reach);
+    ctx.bezierCurveTo(.04, -reach * 1.07, .24 * open, -reach * .65, .114, -reach * .28);
+    ctx.quadraticCurveTo(.065, -.04, 0, .047);
+    ctx.fill();
+    ctx.strokeStyle = "#fdffd04b";
+    ctx.lineWidth = .009;
+    ctx.beginPath();
+    ctx.moveTo(0, -.075);
+    ctx.quadraticCurveTo(-.04, -reach * .57, -.01, -reach * .90);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const mouth = lerp(.041, .221, open);
+  const cup = ctx.createRadialGradient(-mouth * .3, -mouth * .25, .001, 0, 0, mouth);
+  cup.addColorStop(0, "#52200a");
+  cup.addColorStop(.46, "#94501b");
+  cup.addColorStop(.82, cream ? "#ed8a29" : "#eeb239");
+  cup.addColorStop(1, cream ? "#ffb749" : "#ffe98b");
+  const rim = Array.from({length: 48}, (_, i) => {
+    const angle = TAU * i / 48;
+    const r = mouth * (1 + .084 * Math.cos(angle * 12) + .034 * Math.sin(angle * 5));
+    return [Math.cos(angle) * r, Math.sin(angle) * r * .92];
+  });
+  contour(ctx, rim);
+  ctx.fillStyle = cup;
+  ctx.fill();
+  ctx.strokeStyle = cream ? "#ffca63" : "#fff4ac";
+  ctx.lineWidth = .014;
+  ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const angle = TAU * i / 6;
+    ctx.fillStyle = "#fff0a0";
+    ctx.beginPath();
+    ctx.ellipse(Math.cos(angle) * mouth * .51, Math.sin(angle) * mouth * .49,
+      .024 * open, .010 * open, angle, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function flowerSprite(flower, openness, detail, changes, cache) {
+  const step = Math.round(openness * 30);
+  const saved = cache.heads.get(flower);
+  if (saved?.step === step) return saved.canvas;
+  const canvas = saved?.canvas || document.createElement("canvas");
+  const unit = Math.ceil(flower.height * detail);
+  if (!saved) {
+    canvas.width = unit * 2;
+    canvas.height = Math.ceil(unit * 1.65);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
-  ctx.translate(x, y + 2);
-  ctx.rotate(flower.tilt + wind * .071 * Math.sin(t * 3 + flower.phase));
-  ctx.scale(size * flower.width * spread, size);
-  ctx.globalAlpha = smoothstep(0, .21, progress);
-  // The back petals make the dark inside of the cup visible above the front rim.
-  tulipPetal(ctx, base, middle, tip, [
-    [-.40, -.22, -.56, -.67, -.39, -.85],
-    [-.36, -.95, -.13, -.98, .04, -.89],
-    [.24, -.79, .29, -.21, 0, 0],
-  ], .71, -.50);
-  tulipPetal(ctx, base, middle, tip, [
-    [-.15, -.26, -.11, -.65, .03, -.85],
-    [.17, -1.03, .39, -.95, .48, -.81],
-    [.51, -.52, .29, -.06, 0, 0],
-  ], .81, .66);
-  tulipPetal(ctx, base, middle, tip, [
-    [-.21, -.15, -.31, -.48, -.21, -.85],
-    [-.11, -.98, .09, -.99, .20, -.88],
-    [.31, -.66, .18, -.12, 0, 0],
-  ], .96, .04);
-  const mouth = .70 + .16 * openness;
-  tulipPetal(ctx, base, middle, tip, [
-    [-.38, -.12, -.57, -.45, -.55 * spread, -mouth],
-    [-.44, -.86, -.23, -.76, -.12, -.60],
-    [.02, -.40, .12, -.15, 0, 0],
-  ], 1.09, -.68);
-  tulipPetal(ctx, base, middle, tip, [
-    [.18, -.09, .46, -.23, .54 * spread, -mouth],
-    [.43, -.82, .25, -.78, .12, -.56],
-    [-.01, -.39, -.08, -.13, 0, 0],
-  ], .88, .69);
-  tulipPetal(ctx, base, middle, tip, [
-    [-.29, -.09, -.39, -.49, -.29, -.67],
-    [-.25, -.79, -.15, -.80, -.04, -.73],
-    [.07, -.81, .19, -.76, .26, -.66],
-    [.36, -.41, .27, -.11, 0, 0],
-  ], 1.09, -.06);
+  ctx.translate(unit, unit * 1.23);
+  ctx.scale(unit * flower.width, unit);
+  if (flower.daffodil) daffodilHead(ctx, flower, step / 30);
+  else {
+    const tones = tulipColours(PALETTES[flower.variety], changes, flower.shade * lerp(.79, 1, flower.depth));
+    tulipHead(ctx, flower, step / 30, tones);
+  }
   ctx.restore();
+  cache.heads.set(flower, {step, canvas});
+  return canvas;
 }
 
 function tulipRibbon(ctx, amount) {
@@ -222,7 +345,13 @@ function renderTulips(ctx, seconds, scene, colours, wind, overlay, cache) {
     layer.width = 540 * detail;
     layer.height = 725 * detail;
     const ink = layer.getContext("2d");
-    Object.assign(cache, {detail, layer, ink, glyphs: glyphPattern(ink, detail)});
+    Object.assign(cache, {detail, layer, ink, glyphs: glyphPattern(ink, detail), heads: new WeakMap()});
+  }
+  const swatches = colours.join(",");
+  if (cache.swatches !== swatches) {
+    cache.swatches = swatches;
+    cache.changes = colours.map((hex, i) => rgb(hex).map((channel, j) => channel - rgb(BASE_SWATCHES[i])[j]));
+    cache.heads = new WeakMap();
   }
   const {layer, ink, glyphs} = cache;
   ink.clearRect(0, 0, layer.width, layer.height);
@@ -230,34 +359,42 @@ function renderTulips(ctx, seconds, scene, colours, wind, overlay, cache) {
   ink.scale(detail, detail);
   const heads = [];
   const light = smoothstep(.08, .28, clock);
-  for (const bloom of scene.tulips) {
-    const growth = smoothstep(.015, .30, clock - bloom.delay);
-    const tipGrowth = smoothstep(.17, .36, clock - bloom.delay);
-    const openness = smoothstep(.25, .48, clock - bloom.delay) * bloom.bloom;
+  for (const bloom of scene.flowers) {
+    const growth = smoothstep(.012, .162, clock - bloom.delay * .51);
+    const tipGrowth = smoothstep(.089, .170, clock - bloom.delay * .51);
+    const openness = smoothstep(bloom.startsAt, bloom.startsAt + OPEN_DURATION, phase * DURATION) * bloom.bloom;
     const sway = (bloom.height > 57 ? 4.2 : 6.2) * wind * Math.sin(t * (bloom.height > 57 ? 2 : 3) + bloom.phase);
     const head = [bloom.x + sway, bloom.y + 2.3 * Math.cos(t * 3 + bloom.phase) * wind];
     const bottom = [bloom.root, [bloom.root[0], 644], [bloom.knot[0] + bloom.bend * .1, 563], bloom.knot];
     const top = [bloom.knot, [266 + (bloom.x - 270) * .22 - bloom.bend, 444],
       [head[0] + bloom.bend * .66, head[1] + 90], head];
     const growTop = Math.max(0, (growth - .28) / .72);
-    strokeCurve(ink, bottom, Math.min(1, growth / .28), .59 + bloom.depth * .33, 2.1);
-    strokeCurve(ink, top, growTop, .52 + bloom.depth * .38, lerp(1.1, 2.1, bloom.depth));
+    strokeCurve(ink, bottom, Math.min(1, growth / .28), .51 + bloom.depth * .31, 1.95);
+    strokeCurve(ink, top, growTop, .49 + bloom.depth * .38, lerp(.88, 1.76, bloom.depth));
     const leafGrowth = smoothstep(bloom.leaf.at, bloom.leaf.at + .25, growTop);
     if (leafGrowth > .01) {
       leaf(ink, ...cubic(top, bloom.leaf.at), bloom.leaf.length * leafGrowth,
-        .12 * bloom.leaf.twist, (bloom.x < 270 ? -2.07 : -1.08) + sway * .014, bloom.depth);
+        (bloom.daffodil ? .053 : .105) * bloom.leaf.twist,
+        (bloom.x < 270 ? -2.07 : -1.08) + sway * .014, bloom.depth * .88);
     }
     if (tipGrowth > .01) heads.push([bloom, ...cubic(top, growTop), tipGrowth, openness]);
   }
-  for (const head of heads) {
-    const bloom = head[0];
-    const tones = tulipColours(colours, warmth, bloom.hue, bloom.shade * lerp(.70, 1, bloom.depth));
-    tulipHead(ink, ...head, t, wind, tones);
+  for (const [bloom, x, y, progress, openness] of heads) {
+    const sprite = flowerSprite(bloom, openness, detail, cache.changes, cache);
+    const unit = sprite.width / 2;
+    const size = lerp(.24, 1, progress) / detail;
+    ink.save();
+    ink.translate(x, y + 1);
+    ink.rotate(bloom.tilt + .068 * wind * Math.sin(t * 3 + bloom.phase));
+    ink.scale(size, size);
+    ink.globalAlpha = smoothstep(0, .25, progress);
+    ink.drawImage(sprite, -unit, -1.23 * unit);
+    ink.restore();
   }
   tulipRibbon(ink, smoothstep(.10, .255, clock));
   ink.restore();
   ink.globalCompositeOperation = "source-atop";
-  ink.globalAlpha = .43;
+  ink.globalAlpha = .23;
   ink.fillStyle = glyphs;
   ink.fillRect(0, 0, layer.width, layer.height);
   ink.globalAlpha = 1;
@@ -300,4 +437,5 @@ function renderTulips(ctx, seconds, scene, colours, wind, overlay, cache) {
   ctx.restore();
 }
 
-const TULIP_SOURCE = [makeTulips, tulipHead, renderTulips].flatMap(fn => fn.toString().split("\n"));
+const TULIP_SOURCE = [makeTulips, tulipPetal, daffodilHead, renderTulips]
+  .flatMap(fn => fn.toString().split("\n"));

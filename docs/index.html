@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Grow a procedural bouquet of tulips and change its seed, colours and wind in real time.">
+  <meta name="description" content="Watch tulips and daffodils open one by one in a procedural bouquet.">
   <title>Flower — Interactive bouquet</title>
-  <link rel="stylesheet" href="./flower.css?v=tulips">
-  <script defer src="./tulips.js"></script>
-  <script defer src="./bouquet.js?v=tulips"></script>
+  <link rel="stylesheet" href="./flower.css?v=spring">
+  <script defer src="./tulips.js?v=spring"></script>
+  <script defer src="./bouquet.js?v=spring"></script>
   <script defer src="./export.js?v=tulips"></script>
 </head>
 <body>
@@ -19,11 +19,11 @@
     <section class="studio" aria-labelledby="title">
       <p class="eyebrow">Interactive bouquet</p>
       <h1 id="title">Flower</h1>
-      <p class="intro">Grow a bouquet from a seed and watch the tulips open a few at a time.</p>
+      <p class="intro">Watch pink, red, yellow, and white tulips open one by one among golden daffodils.</p>
       <form id="controls">
         <div class="control species">
           <label for="species">Bouquet</label>
-          <select id="species"><option value="tulips">Tulips</option><option value="daisies">Daisies</option></select>
+          <select id="species"><option value="tulips">Tulips &amp; daffodils</option><option value="daisies">Daisies</option></select>
         </div>
         <div class="control seed">
           <label for="seed">Seed</label>
@@ -58,14 +58,14 @@
       </div>
     </section>
     <figure class="stage" id="stage">
-      <canvas id="art" aria-label="Animated bouquet of tulips tied with a gold ribbon" role="img"></canvas>
+      <canvas id="art" aria-label="Animated bouquet of tulips and daffodils tied with a gold ribbon" role="img"></canvas>
       <button class="fullscreen-control" id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
       <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower tulip bouquet"></noscript>
       <figcaption>
         <button id="play" type="button">Pause</button>
         <label class="sr-only" for="time">Animation time</label>
-        <input id="time" type="range" min="0" max="14" step="0.01" value="6.65">
-        <output id="timeValue" for="time">6.7 / 14s</output>
+        <input id="time" type="range" min="0" max="14" step="0.01" value="2.15">
+        <output id="timeValue" for="time">2.2 / 14s</output>
       </figcaption>
     </figure>
   </main>

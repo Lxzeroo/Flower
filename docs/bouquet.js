@@ -402,8 +402,8 @@ const fullscreen = byId("fullscreen");
 const timeline = byId("time");
 let currentSeed = seed.valueAsNumber;
 let scene = makeBouquet(currentSeed, byId("species").value);
-let seconds = timeline.valueAsNumber;
 let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let seconds = playing ? timeline.valueAsNumber : 10.3;
 let previous;
 let dirty = true;
 
@@ -411,7 +411,8 @@ function refreshSeed() {
   if (seed.validity.valid) currentSeed = seed.valueAsNumber;
   const species = byId("species").value;
   scene = makeBouquet(currentSeed, species);
-  art.setAttribute("aria-label", `Animated bouquet of ${species} tied with a gold ribbon`);
+  const flowers = species === "tulips" ? "tulips and daffodils" : "daisies";
+  art.setAttribute("aria-label", `Animated bouquet of ${flowers} tied with a gold ribbon`);
   dirty = true;
 }
 

@@ -31,13 +31,14 @@ def flower_at(scene, flower):
     clock = scene.growth_clock - flower.delay
     stem = float(smoothstep(*STEM_GROW, clock))
     bud = float(smoothstep(*BUD_GROW, clock) * smoothstep(0.88, 1.0, stem))
-    opening = float(smoothstep(*BLOOM, clock))
+    opening = float(smoothstep(*BLOOM, clock)) * flower.max_opening
     return stem, bud, opening
 
 
-def wind(phase: float, offset: float, depth: float):
+def wind(phase: float, offset: float, depth: float, radius: float = 54.0):
     t = tau * phase
+    beat = 2 if radius >= 55 else 3 if radius >= 43 else 4
     return (
-        (3.9 * sin(3.0 * t + offset) + 2.1 * sin(5.0 * t - offset)) * (0.7 + 0.3 * depth),
-        2.45 * cos(3.0 * t + offset + 0.6),
+        (4.4 * sin(beat * t + offset) + 1.6 * sin((beat + 2) * t - offset)) * (0.7 + 0.3 * depth),
+        2.45 * cos(beat * t + offset + 0.6),
     )

@@ -16,14 +16,14 @@ FLORETS = disk_points(173)
 FLORET_COLOR = smoothstep(0.20, 0.94, np.linalg.norm(FLORETS, axis=1))
 RIBBON_U = np.linspace(0.0, 1.0, 42)
 STEM_U = np.linspace(0.0, 1.0, 64)
-TEXTURE_WIDTH = 160
-TEXTURE_HEIGHT = 72
+TEXTURE_WIDTH = 256
+TEXTURE_HEIGHT = 112
 TEXTURE_U_MIN, TEXTURE_U_SPAN = -0.30, 1.58
 TEXTURE_V_MIN, TEXTURE_V_SPAN = -1.8, 3.6
 
 
 @lru_cache(maxsize=320)
-def petal_texture(warmth_index, light_index):
+def petal_texture(warmth_index, light_index, hue_index):
     """Shade a petal in UV space before projecting it onto the cupped outline."""
     warmth = warmth_index / 64
     light = light_index / 64
@@ -36,12 +36,17 @@ def petal_texture(warmth_index, light_index):
     v = np.linspace(TEXTURE_V_MIN, TEXTURE_V_MIN + TEXTURE_V_SPAN, TEXTURE_HEIGHT)[:, None]
     ramp = mix(base, middle, smoothstep(0.01, 0.58, u)[..., None])
     ramp = mix(ramp, tip, smoothstep(0.47, 1.00, u)[..., None])
+    ramp += hue_index * np.asarray((0.0, 2.0, 4.8))
     rib = v / (0.45 + 0.65 * np.sin(np.pi * np.clip(u, 0.0, 1.0)))
-    fibres = np.sin(26.0 * rib + 0.9 * np.sin(9.0 * u)) * np.sin(17.0 * rib + 5.0 * u)
+    fibres = np.cos(22.0 * rib + 0.75 * np.sin(9.0 * u)) ** 10
+    fibres *= 0.57 + 0.43 * np.sin(4.3 * u + rib) ** 2
     grain = np.sin(486.0 * u + 59.0 * v) * np.sin(239.0 * u - 71.0 * v)
     lighting = 0.99 + 0.12 * np.exp(-((v + 0.26) / 0.41) ** 2) - 0.12 * smoothstep(-0.12, 1.08, v)
-    lighting = lighting + (0.030 * fibres + 0.014 * grain) * smoothstep(-0.02, 0.34, u)
-    pixels = np.clip(np.rint(ramp * lighting[..., None] * light), 0, 255).astype(np.uint8)
+    crease = np.exp(-((v - 0.035 * np.sin(8 * u)) / 0.075) ** 2)
+    lighting = lighting + (0.090 * fibres + 0.016 * grain - 0.21 * crease) * (1.0 - smoothstep(0.65, 1.03, u))
+    transmission = 0.25 * smoothstep(0.73, 1.02, u) * (0.89 - 0.22 * v)
+    pixels = mix(ramp * lighting[..., None] * light, np.array((255, 205, 192)), transmission[..., None])
+    pixels = np.clip(np.rint(pixels), 0, 255).astype(np.uint8)
     return Image.fromarray(pixels)
 
 
@@ -59,6 +64,7 @@ class Ink:
     """Draw in the same design coordinates at any raster resolution."""
 
     def __init__(self, image, scale, origin=(0.0, 0.0)):
+        self.image = image
         self.draw = ImageDraw.Draw(image)
         self.scale = scale
         self.origin = np.asarray(origin)
@@ -92,13 +98,13 @@ class Renderer:
         self.disks = {}
         for flower in self.bouquet.flowers:
             radius = flower.radius * 0.258
-            extent = radius * 1.18 + 3.0
+            extent = radius * 1.34 + 4.0
             side = round(extent * 2 * self.scale)
             disks = []
             for warmth in (0.0, 1.0):
                 texture = Image.new("RGBA", (side, side))
                 self.disk(Ink(texture, self.scale, (-extent, -extent)), radius,
-                          mix(0.53, 1.0, flower.depth), flower.florets, warmth)
+                          mix(0.72, 1.0, flower.depth), flower.florets, warmth)
                 disks.append(texture)
             self.disks[flower.phase] = tuple(disks)
         self.code_overlay = code_overlay
@@ -134,7 +140,7 @@ class Renderer:
             stem, bud, opening = flower_at(scene, flower)
             if stem <= 0.0:
                 continue
-            sway = wind(scene.phase, flower.phase, flower.depth)
+            sway = wind(scene.phase, flower.phase, flower.depth, flower.radius)
             center = self.foliage(ink, flower, stem, sway, scene.phase)
             if bud > 0.0:
                 blooms.append((center, flower, bud, opening))
@@ -156,7 +162,7 @@ class Renderer:
         if high_growth > 0.0:
             points = np.concatenate((points, cubic(top, STEM_U[1:] * high_growth)))
 
-        light = mix(0.50, 1.0, flower.depth)
+        light = mix(0.64, 1.0, flower.depth)
         for item in flower.leaves:
             unfurl = float(smoothstep(item.position, item.position + 0.26, high_growth))
             if unfurl < 0.01:
@@ -164,22 +170,40 @@ class Renderer:
             base = cubic(top, item.position)
             flutter = np.sin(phase * np.pi * 8.0 + flower.phase + item.position * 9.0)
             edges = leaf(base, item.reach * unfurl, item.width * unfurl,
-                         (item.lift + 2.8 * flutter) * unfurl)
-            self.paint_leaf(ink, edges, light)
+                         (item.lift + 2.8 * flutter) * unfurl,
+                         twist=item.twist + 0.09 * flutter, taper=item.taper)
+            self.paint_leaf(ink, edges, light * item.tint)
 
         base_color = shade(s.STEM_GREEN, light)
-        width = mix(1.15, 2.7, flower.depth)
-        ink.line(points, shade(base_color, 0.52), width + 1.1)
-        ink.line(points, base_color, width)
-        ink.line(points + (-0.65, 0.0), shade(base_color, 1.38), width * 0.34)
+        width = mix(0.93, 1.64, flower.depth)
+        nerves = np.gradient(points, axis=0)
+        normals = nerves[:, ::-1] * (1, -1)
+        normals /= np.maximum(1e-8, np.linalg.norm(normals, axis=1, keepdims=True))
+        progress = np.linspace(0, low_growth * 0.24, len(STEM_U))
+        if high_growth > 0.0:
+            progress = np.concatenate((progress, 0.24 + high_growth * 0.76 * STEM_U[1:]))
+        offset = normals * (width * (1.07 - 0.67 * progress))[:, None]
+        lit_side = offset * (1 if np.mean(normals @ s.LIGHT_DIRECTION) > 0 else -1)
+        ink.polygon(np.concatenate((points - lit_side, (points + lit_side)[::-1])), shade(base_color, 0.58))
+        ink.polygon(np.concatenate((points - 0.29 * lit_side, (points + lit_side)[::-1])), base_color)
+        ink.line(points + 0.78 * lit_side, shade(base_color, 1.33), 0.43)
+        if flower.depth > 0.65:
+            for i in range(7, len(points) - 3, 9):
+                side = 1 if i % 2 else -1
+                start = points[i] + side * offset[i] * 0.8
+                end = start + side * normals[i] * (0.9 + 0.49 * np.sin(i + flower.phase)) + (0, -1.3)
+                ink.line((start, end), shade(base_color, 1.13 if side < 0 else 0.67), 0.31)
         return points[-1]
 
     @staticmethod
     def paint_leaf(ink, edges, light):
         left, spine, right = edges
         green = shade(s.LEAF_GREEN, light)
-        ink.polygon(np.concatenate((left, spine[::-1])), shade(green, 0.90))
-        ink.polygon(np.concatenate((spine, right[::-1])), shade(green, 0.59))
+        middle = len(spine) // 2
+        if np.dot(right[middle] - left[middle], s.LIGHT_DIRECTION) > 0:
+            left, right = right, left
+        ink.polygon(np.concatenate((left, spine[::-1])), shade(green, 1.00))
+        ink.polygon(np.concatenate((spine, right[::-1])), shade(green, 0.66))
         ink.polygon(np.concatenate((spine, mix(spine, left, 0.28)[::-1])), shade(green, 1.10))
         ink.line(spine, shade(green, 1.45), 0.62)
         for i in range(4, len(spine) - 5, 3):
@@ -187,16 +211,18 @@ class Renderer:
                 ink.line((spine[i], mix(spine[i + 3], edge[i + 3], 0.81)), shade(green, 1.13), 0.39)
 
     @staticmethod
-    def paint_petals(image, ink, mesh, warmth, lights, order, opacity=1.0):
+    def paint_petals(image, ink, mesh, warmth, lights, order, opacity=1.0, hues=None):
         pixels = (mesh - ink.origin) * ink.scale
         middle = PETAL_STEPS // 2
         for index in order:
             ridges = pixels[index]
-            outline = np.concatenate((ridges[0], ridges[-1, ::-1]))
-            corner = np.floor(outline.min(axis=0)).astype(int)
-            box = tuple(np.ceil(outline.max(axis=0)).astype(int) - corner + 1)
-            origin = ridges[2, 0]
-            along = ridges[2, -1] - origin
+            outline = np.concatenate((ridges[0], ridges[1:-1, -1], ridges[-1, ::-1]))
+            padding = max(2, round(ink.scale * 2.5))
+            corner = np.floor(outline.min(axis=0)).astype(int) - padding
+            box = tuple(np.ceil(outline.max(axis=0)).astype(int) - corner + 1 + padding)
+            ridge = ridges[len(ridges) // 2]
+            origin = ridge[0]
+            along = ridge[-1] - origin
             across = (ridges[-1, middle] - ridges[0, middle]) * 0.50
             basis = np.column_stack((along, across))
             if abs(np.linalg.det(basis)) < 1e-6:
@@ -207,20 +233,31 @@ class Renderer:
             coefficients = uv_to_texel[:, None] * xy_to_uv
             offset = coefficients @ (corner - origin) - uv_to_texel * (TEXTURE_U_MIN, TEXTURE_V_MIN)
             mapping = np.column_stack((coefficients, offset)).ravel()
-            texture = petal_texture(round(warmth * 64), round(lights[index] * 64))
+            hue = 0 if hues is None else round(hues[index] * 3)
+            texture = petal_texture(round(warmth * 32) * 2, round(lights[index] * 32) * 2, hue)
             patch = texture.transform(box, Image.Transform.AFFINE, mapping, Image.Resampling.BILINEAR,
                                       fillcolor=shade(s.PETAL_BASE, lights[index]))
             mask = Image.new("L", box)
             ImageDraw.Draw(mask).polygon(
                 [tuple(p) for p in np.rint(outline - corner).astype(int)], fill=round(opacity * 255),
             )
+            if hues is not None:
+                shadow = mask.filter(ImageFilter.GaussianBlur(0.71 * ink.scale)).point(lambda p: p * 0.26)
+                cast = tuple(corner + round(0.74 * ink.scale))
+                color = (43, 3, 23, 255) if image.mode == "RGBA" else (43, 3, 23)
+                if image.mode == "RGBA":
+                    layer = Image.new("RGBA", box, color)
+                    layer.putalpha(shadow)
+                    image.alpha_composite(layer, cast)
+                else:
+                    image.paste(color, cast, shadow)
             image.paste(patch, tuple(corner), mask)
 
     def bloom(self, image, ink, center, flower, bud, opening, scene):
         x, y = center
         r = flower.radius
         depth = flower.depth
-        light = mix(0.53, 1.0, depth)
+        light = mix(0.72, 1.0, depth)
         if depth < 0.4:
             extent = r * 1.17 + 7
             left, top = np.floor((center - extent) * self.scale).astype(int)
@@ -228,31 +265,49 @@ class Renderer:
             local = Image.new("RGBA", (side, side))
             ink = Ink(local, self.scale, (left / self.scale, top / self.scale))
 
-        if opening < 0.82:
+        self.sepals(ink, center, r, bud, opening, flower.bank, light)
+        if opening < 0.70:
             self.bud(ink, center, r, bud, opening, light)
         if opening > 0.025:
             t = 2.0 * np.pi * scene.phase
             spin = 0.045 * np.sin(3.0 * t + flower.phase)
-            flatten = flower.flatten + 0.036 * np.sin(4.0 * t + flower.phase)
+            flatten = flower.flatten + 0.022 * np.sin(4.0 * t + flower.phase)
+            bank = flower.bank + 0.035 * np.sin(3.0 * t + flower.phase)
             wave = 0.038 * np.sin(5.0 * t + flower.angles * 2.0 + flower.phase)
             angles = flower.angles + wave
-            mesh = petals(angles, flower.lengths, flower.widths, flower.twists, opening, flatten, spin)
-            sunlight = 0.91 + 0.12 * np.cos(angles + 1.8)
+            count = len(angles) // 2
+            delay = 0.07 * np.sin(flower.angles * 5 + flower.phase) + 0.08 * (np.arange(len(angles)) >= count)
+            petal_progress = opening / flower.max_opening
+            staged = opening + (smoothstep(0.0, 1.0, petal_progress - delay)
+                                - smoothstep(0.0, 1.0, petal_progress)) * flower.max_opening
+            staged = mix(staged, opening, smoothstep(0.79, 1.0, petal_progress))
+            mesh = petals(angles, flower.lengths, flower.widths, flower.twists, np.maximum(0, staged), flatten, spin,
+                          curl=flower.curls, droop=flower.droops, notch=flower.notches)
+            c, q = np.cos(bank), np.sin(bank)
+            mesh = mesh @ np.array(((c, q), (-q, c)))
+            facing = np.column_stack((np.cos(angles + spin), np.sin(angles + spin))) @ np.array(((c, q), (-q, c)))
+            sunlight = 0.94 + 0.13 * (facing @ np.asarray(s.LIGHT_DIRECTION))
+            frontness = facing[:, 1]
+            outer = np.argsort(frontness[:count])
+            inner = np.argsort(frontness[count:]) + count
             self.paint_petals(local if depth < 0.4 else image, ink, mesh + center, scene.warmth,
-                              flower.tints * light * sunlight, np.argsort(np.sin(angles + spin)))
+                              flower.tints * light * sunlight, np.concatenate((outer, inner)),
+                              hues=flower.hues)
             cool, warm = self.disks[flower.phase]
             disc = Image.blend(cool, warm, scene.warmth) if scene.warmth > 0.0 else cool
             unfurl = mix(0.13 / 0.258, 1.0, opening)
             size = (max(1, round(disc.width * unfurl)), max(1, round(disc.height * unfurl * (flatten + 0.045))))
-            disc = disc.resize(size, Image.Resampling.BILINEAR)
-            left_edge, top_edge = ink.coords((x, y - 1.3)) - np.asarray(size) // 2
+            disc = disc.resize(size, Image.Resampling.BILINEAR).rotate(
+                -np.degrees(bank), Image.Resampling.BICUBIC, expand=True,
+            )
+            left_edge, top_edge = ink.coords((x, y - 1.3)) - np.asarray(disc.size) // 2
             if depth < 0.4:
                 local.alpha_composite(disc, (left_edge, top_edge))
             else:
                 image.paste(disc, (left_edge, top_edge), disc)
 
         if depth < 0.4:
-            local = local.filter(ImageFilter.GaussianBlur(mix(1.40, 0.55, depth / 0.4) * self.scale))
+            local = local.filter(ImageFilter.GaussianBlur(mix(1.13, 0.58, depth / 0.4) * self.scale))
             image.paste(local, (left, top), local)
 
     @staticmethod
@@ -269,22 +324,53 @@ class Renderer:
                          (x + j * r * 0.50 + 0.14 * r, y + 0.21 * r)), color)
 
     @staticmethod
+    def sepals(ink, center, radius, growth, opening, bank, light):
+        root = np.asarray(center) + (0, radius * 0.15 * growth)
+        for i, direction in enumerate((-1.0, -0.53, 0.15, 0.73, 1.0)):
+            size = radius * growth
+            reach = size * (0.22 + 0.18 * opening) * direction + size * bank * 0.15
+            lift = -size * (0.20 + 0.18 * (1 - abs(direction)))
+            left, spine, right = leaf(root, reach, size * 0.048, lift)
+            green = shade((63, 109, 47), light * (1.14 - i * 0.10))
+            ink.polygon(np.concatenate((left, right[::-1])), green)
+            ink.line(spine, shade(green, 1.24), 0.49)
+
+    @staticmethod
     def disk(ink, radius, light, tints, warmth):
-        ink.ellipse(0.6, 1.65, radius * 1.08, radius * 1.08, shade((92, 34, 26), light))
+        image = ink.image
+        ink.ellipse(0.64, radius * 0.13, radius * 1.10, radius * 1.08, (49, 12, 17, 174))
+        ink.ellipse(0.7, radius * 0.16, radius * 1.03, radius * 1.03, shade((104, 52, 21), light))
         edge = color_mix(s.CENTER_EDGE, (255, 188, 63), warmth)
-        ink.ellipse(0, 0, radius, radius, shade(edge, light * 0.78))
+        y, x = np.indices((image.height, image.width))
+        x = (x / ink.scale + ink.origin[0]) / radius
+        y = (y / ink.scale + ink.origin[1]) / radius
+        distance = np.hypot(x, y)
+        z = np.sqrt(np.maximum(0.0, 1.0 - distance**2))
+        lx, ly = s.LIGHT_DIRECTION
+        illumination = (0.53 + 0.43 * np.maximum(0, 0.68 * z + 0.62 * (x * lx + y * ly))) * light
+        tones = mix(np.asarray(s.CENTER_CORE), np.asarray(edge), smoothstep(0.08, 0.93, distance)[..., None])
+        rgb = np.clip(tones * illumination[..., None], 0, 255).astype(np.uint8)
+        dome = Image.fromarray(rgb).convert("RGBA")
+        dome.putalpha(Image.fromarray((255 * (1 - smoothstep(0.985, 1.015, distance))).astype(np.uint8)))
+        image.alpha_composite(dome)
         for j in range(173):
             px, py = FLORETS[j]
             cx, cy = px * radius * 0.94, py * radius * 0.94
             floret = radius * (0.057 + 0.025 * tints[j])
             gold = color_mix(s.CENTER_CORE, edge, FLORET_COLOR[j])
-            hue = shade(gold, light * mix(0.80, 1.23, tints[j]))
-            ink.ellipse(cx + floret * 0.17, cy + floret * 0.31,
-                        floret * 0.98, floret * 0.71, shade(hue, 0.69))
-            ink.ellipse(cx, cy, floret * 0.75, floret * 0.63, hue)
+            z = np.sqrt(max(0.0, 1.0 - px**2 - py**2))
+            glow = 0.68 + 0.40 * max(0, 0.74 * z + 0.65 * (px * lx + py * ly))
+            hue = shade(gold, light * glow * mix(0.91, 1.29, tints[j]))
+            ink.ellipse(cx - lx * floret * 0.38, cy - ly * floret * 0.38,
+                        floret * 0.93, floret * 0.76, shade(hue, 0.52))
+            ink.ellipse(cx, cy, floret * 0.81, floret * 0.69, hue)
             if tints[j] > 0.43:
-                ink.ellipse(cx - floret * 0.22, cy - floret * 0.27, floret * 0.24,
-                            floret * 0.19, shade(hue, 1.32))
+                ink.ellipse(cx + lx * floret * 0.39, cy + ly * floret * 0.39,
+                            floret * 0.26, floret * 0.23, shade(hue, 1.61))
+            if j > 131 and tints[j] > 0.83:
+                pollen = floret * 0.26
+                ink.ellipse(px * radius * 1.14, py * radius * 1.14, pollen, pollen,
+                            shade((255, 196, 83), light * glow))
 
     def sparkles(self, image, scene):
         color = color_mix((244, 150, 185), (255, 174, 109), scene.warmth)
@@ -311,11 +397,13 @@ class Renderer:
                 continue
             fade = float(smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.72, 1.0, u)))
             direction = -1 if part.x < s.KNOT[0] else 1
-            x = part.x + direction * 45 * u + np.sin(11 * u + i) * 12 * u
-            y = part.y + 163 * (u ** 1.22) * part.speed
-            rotation = 1.4 + i * 1.7 + 3.0 * u
-            tilt = 0.24 + 0.71 * abs(np.cos(6.4 * u + i))
-            mesh = petals([rotation], [part.size], [part.size * 0.30], [0.12], 1.0, tilt)
+            flutter = 15.5 * u + 1.2 * np.sin(5.2 * u + i) + i
+            x = part.x + direction * 45 * u + np.sin(flutter * 0.65) * 13 * u
+            y = part.y + 163 * (u ** 1.22) * part.speed + 4 * u * np.cos(flutter)
+            rotation = 1.4 + i * 1.7 + 3.7 * u + 0.56 * np.sin(flutter)
+            tilt = 0.16 + 0.81 * np.cos(flutter * 0.68)**2
+            mesh = petals([rotation], [part.size], [part.size * 0.30], [0.12], 1.0, tilt,
+                          curl=1.0 + 0.21 * np.sin(flutter), notch=0.90)
             self.paint_petals(image, ink, mesh + (x, y), scene.warmth, np.array([0.87]), [0], fade)
 
     @staticmethod
@@ -342,7 +430,11 @@ class Renderer:
                     left[-1, 1] -= 9.0 * (1.0 - abs(2.0 * u - 1.0))
                     right[-1, 1] -= 9.0 * (1.0 - abs(2.0 * v - 1.0))
                 angle = (u - 0.32) * np.pi
-                lustre = 0.48 + 0.53 * max(0.0, np.cos(angle)) ** 2.3
+                across = right - left
+                length = np.linalg.norm(across, axis=1)
+                normal = across / np.maximum(length[:, None], 1e-8)
+                facing = normal @ np.asarray(s.LIGHT_DIRECTION)
+                lustre = 0.45 + 0.49 * max(0.0, np.cos(angle)) ** 2.3 + 0.13 * np.mean(facing)
                 ink.polygon(np.concatenate((left, right[::-1])), shade(gold, amount * light * lustre))
             ink.line(a, shade(gold, amount * light * 0.82), 0.52)
 

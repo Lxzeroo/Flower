@@ -46,11 +46,11 @@ You can request a still and an animation in the same command. MP4 playback loops
 
 ## How the maths works
 
-**Petals.** Along each petal, a powered sine profile opens out from the base, rounds the shoulders, and tapers at the tip. A cupping function lifts the tip and edges out of the flower plane. Closing the bloom raises the cup and reduces radial reach. The renderer projects this surface into a tilted flower plane and maps a continuous rose-to-blush gradient across it, with fine sine-wave fibres for texture.
+**Petals.** A powered sine profile rounds the shoulders, and a soft indentation breaks up the tip. Each bloom has two rings. The inner ring is staggered by half a petal spacing, runs at 75–80% of the outer length, and cups more deeply. The renderer projects both rings into the tilted head and maps a 256 × 112 procedural texture onto each petal. Lengthwise veins and a shaded crease give the petals relief, while their tips catch warm transmitted light.
 
-**Centres.** Each floret advances by the golden angle, about 137.5°, and its radius grows with the square root of its index. This keeps the florets' spacing roughly even as the spiral expands. The inner florets are orange-brown, and the outer rings catch golden light.
+**Centres.** Each floret advances by the golden angle, about 137.5°, and its radius grows with the square root of its index. The upper-left light catches the raised florets and pollen on the outside of the dome, leaving orange-brown shade underneath. Green sepals cradle each head, and two blossoms stay partly closed.
 
-**Motion.** Two cubic Bézier curves join each cut stem, the ribbon, and the flower head. Smoothstep clamps an interval to `u` between zero and one, then applies `u²(3 − 2u)` for zero velocity at either end. The timeline uses it to stage stem growth, bud formation, bloom, and the warm light. Periodic sine waves sway the stems and tilt the flower faces. In the final seconds, the growth clock winds back to a black frame so the restart has no visible cut.
+**Motion.** Two cubic Bézier curves join each cut stem, the ribbon, and the flower head. Smoothstep clamps an interval to `u` between zero and one, then applies `u²(3 − 2u)` for zero velocity at either end. Petals open at staggered times, heavier heads sway more slowly, and loose petals change their spin as they fall. In the final seconds, the growth clock winds back to a black frame so the restart has no visible cut.
 
 **Rendering.** Pillow is used as an offline renderer. Supersampling followed by Lanczos downsampling smooths thin stems and petal edges. Rear blooms use softer focus and lower contrast, while foreground petals and florets retain detail.
 

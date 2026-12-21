@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Grow a procedural bouquet of daisies and change its seed, colours and wind in real time.">
+  <meta name="description" content="Grow a procedural bouquet of tulips and change its seed, colours and wind in real time.">
   <title>Flower — Interactive bouquet</title>
-  <link rel="stylesheet" href="./flower.css?v=mp4">
-  <script defer src="./bouquet.js?v=mp4"></script>
-  <script defer src="./export.js"></script>
+  <link rel="stylesheet" href="./flower.css?v=tulips">
+  <script defer src="./tulips.js"></script>
+  <script defer src="./bouquet.js?v=tulips"></script>
+  <script defer src="./export.js?v=tulips"></script>
 </head>
 <body>
   <header class="masthead">
@@ -18,8 +19,12 @@
     <section class="studio" aria-labelledby="title">
       <p class="eyebrow">Interactive bouquet</p>
       <h1 id="title">Flower</h1>
-      <p class="intro">Grow a bouquet from a seed. Change the petal colours and watch the blooms move in the wind.</p>
+      <p class="intro">Grow a bouquet from a seed and watch the tulips open a few at a time.</p>
       <form id="controls">
+        <div class="control species">
+          <label for="species">Bouquet</label>
+          <select id="species"><option value="tulips">Tulips</option><option value="daisies">Daisies</option></select>
+        </div>
         <div class="control seed">
           <label for="seed">Seed</label>
           <div class="seed-entry">
@@ -40,7 +45,7 @@
           <input id="wind" type="range" min="0" max="3" step="0.1" value="1">
         </div>
         <div class="options">
-          <label class="toggle"><input id="overlay" type="checkbox"> Show source code</label>
+          <label class="toggle"><input id="overlay" type="checkbox" checked> Show source code</label>
           <button class="reset" type="reset">Reset</button>
         </div>
       </form>
@@ -53,9 +58,9 @@
       </div>
     </section>
     <figure class="stage" id="stage">
-      <canvas id="art" aria-label="Animated pink daisies tied with a gold bow, with petals drifting behind them" role="img"></canvas>
+      <canvas id="art" aria-label="Animated bouquet of tulips tied with a gold ribbon" role="img"></canvas>
       <button class="fullscreen-control" id="fullscreen" type="button" aria-controls="stage" aria-pressed="false">Fullscreen</button>
-      <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower bouquet"></noscript>
+      <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower tulip bouquet"></noscript>
       <figcaption>
         <button id="play" type="button">Pause</button>
         <label class="sr-only" for="time">Animation time</label>

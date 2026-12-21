@@ -28,7 +28,7 @@ main {
 }
 .studio {
   width: min(100%, 520px); align-self: center; justify-self: end;
-  padding: clamp(2rem, 5vw, 5.3rem);
+  padding: clamp(1.7rem, 2.7vw, 3rem) clamp(2rem, 5vw, 5.3rem);
 }
 .eyebrow {
   text-transform: uppercase; color: var(--accent); letter-spacing: .15em;
@@ -39,6 +39,8 @@ h1 { font: clamp(4.5rem, 8.6vw, 8.5rem)/.93 Georgia, serif; letter-spacing: -.08
 form { border-top: 1px solid var(--line); }
 .control { margin: 0; padding: .9rem 0; border: 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .control > label, legend, .slider-label { font-size: .88rem; font-weight: 650; }
+.species { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.species select { font: inherit; font-size: .88rem; color: inherit; background: #fff7fa; border: 1px solid var(--line); border-radius: 5px; padding: .37rem .58rem; }
 .seed-entry, .slider-label, .options { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
 .seed-entry { margin-top: .55rem; }
 .seed-entry input { width: 100%; min-width: 0; }

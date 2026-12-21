@@ -29,7 +29,8 @@ function seededRandom(seed) {
   };
 }
 
-function makeBouquet(seed) {
+function makeBouquet(seed, species = "daisies") {
+  if (species === "tulips") return makeTulips(seed);
   const random = seededRandom(seed);
   const flowers = FLOWERS.map(([x, y, radius, depth], index) => {
     const count = 13 + Math.floor(random() * 4);
@@ -308,6 +309,7 @@ function driftingPetals(ctx, scene, width, height, phase, wind, sprites) {
 function previewSettings() {
   return {
     seed: seed.validity.valid ? seed.valueAsNumber : currentSeed,
+    species: byId("species").value,
     colours: ["base", "mid", "tip"].map(id => byId(id).value),
     wind: byId("wind").valueAsNumber,
     overlay: byId("overlay").checked,
@@ -320,6 +322,10 @@ function paint(seconds) {
 }
 
 function renderFrame(ctx, seconds, scene, {wind, overlay, colours}, cache) {
+  if (scene.tulips) {
+    renderTulips(ctx, seconds, scene, colours, wind, overlay, cache);
+    return;
+  }
   const phase = (seconds % DURATION) / DURATION;
   const warmth = smoothstep(.45, .61, phase) * (1 - smoothstep(.69, .83, phase));
   const clock = Math.min(phase, .837) * (1 - smoothstep(.837, 1, phase));
@@ -395,17 +401,17 @@ const play = byId("play");
 const fullscreen = byId("fullscreen");
 const timeline = byId("time");
 let currentSeed = seed.valueAsNumber;
-let scene = makeBouquet(currentSeed);
+let scene = makeBouquet(currentSeed, byId("species").value);
 let seconds = timeline.valueAsNumber;
 let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 let previous;
 let dirty = true;
 
 function refreshSeed() {
-  if (seed.validity.valid) {
-    currentSeed = seed.valueAsNumber;
-    scene = makeBouquet(currentSeed);
-  }
+  if (seed.validity.valid) currentSeed = seed.valueAsNumber;
+  const species = byId("species").value;
+  scene = makeBouquet(currentSeed, species);
+  art.setAttribute("aria-label", `Animated bouquet of ${species} tied with a gold ribbon`);
   dirty = true;
 }
 
@@ -414,6 +420,7 @@ function updatePlayback() {
 }
 
 seed.addEventListener("input", refreshSeed);
+byId("species").addEventListener("change", refreshSeed);
 byId("random").addEventListener("click", () => {
   seed.value = Math.floor(Math.random() * 4294967296);
   refreshSeed();

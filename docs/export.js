@@ -24,7 +24,7 @@ async function exportLoop(settings, signal, onProgress) {
   canvas.width = EXPORT_WIDTH;
   canvas.height = EXPORT_HEIGHT;
   const context = canvas.getContext("2d", {alpha: false});
-  const composition = makeBouquet(settings.seed);
+  const composition = makeBouquet(settings.seed, settings.species);
   const textures = {};
   const source = new CanvasSource(canvas, {codec: "avc", quality, keyFrameInterval: 2});
   const target = new BufferTarget();
@@ -73,7 +73,7 @@ download.addEventListener("click", async () => {
       if (exportStatus.textContent !== message) exportStatus.textContent = message;
     });
     exportFile.href = URL.createObjectURL(file);
-    exportFile.download = `flower-seed-${settings.seed}.mp4`;
+    exportFile.download = `flower-${settings.species}-seed-${settings.seed}.mp4`;
     exportFile.hidden = false;
     exportStatus.textContent = "Your MP4 is ready.";
     exportFile.click();

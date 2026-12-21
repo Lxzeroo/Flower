@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Grow a procedural bouquet of daisies and change its seed, colours and wind in real time.">
+  <title>Flower — Interactive bouquet</title>
+  <link rel="stylesheet" href="./flower.css">
+  <script defer src="./bouquet.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="./">Flower</a>
+    <a class="source-link" href="https://github.com/Lxzeroo/Flower">View source <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="studio" aria-labelledby="title">
+      <p class="eyebrow">Interactive bouquet</p>
+      <h1 id="title">Flower</h1>
+      <p class="intro">Grow a bouquet from a seed. Change the petal colours and watch the blooms move in the wind.</p>
+      <form id="controls">
+        <div class="control seed">
+          <label for="seed">Seed</label>
+          <div class="seed-entry">
+            <input id="seed" type="number" min="0" max="4294967295" step="1" value="73" required>
+            <button id="random" type="button">New seed</button>
+          </div>
+        </div>
+        <fieldset class="control">
+          <legend>Petal colours</legend>
+          <div class="swatches">
+            <label><input id="base" type="color" value="#8c003e">Base</label>
+            <label><input id="mid" type="color" value="#f02376">Middle</label>
+            <label><input id="tip" type="color" value="#ff91c4">Tip</label>
+          </div>
+        </fieldset>
+        <div class="control">
+          <div class="slider-label"><label for="wind">Wind strength</label><output id="windValue" for="wind">1.0×</output></div>
+          <input id="wind" type="range" min="0" max="3" step="0.1" value="1">
+        </div>
+        <div class="options">
+          <label class="toggle"><input id="overlay" type="checkbox"> Show source code</label>
+          <button class="reset" type="reset">Reset</button>
+        </div>
+      </form>
+    </section>
+    <figure class="stage">
+      <canvas id="art" aria-label="Animated pink daisies tied with a gold bow, with petals drifting behind them" role="img"></canvas>
+      <noscript><img class="fallback" src="./preview.gif" alt="A looping animation of the Flower bouquet"></noscript>
+      <figcaption>
+        <button id="play" type="button">Pause</button>
+        <label class="sr-only" for="time">Animation time</label>
+        <input id="time" type="range" min="0" max="14" step="0.01" value="6.65">
+        <output id="timeValue" for="time">6.7 / 14s</output>
+      </figcaption>
+    </figure>
+  </main>
+</body>
+</html>
